@@ -112,11 +112,16 @@ def scores(y, prob):
     }
 
 
-# Corre los modelos para h = 1..6 y devuelve una fila por (h, variables, modelo).
-def run_experiment(cases, rain, enso):
+# Provincias con dengue en al menos 5 anos del entrenamiento y con dato de lluvia.
+def select_provinces(cases, rain):
     train_part = cases[cases.index < TEST_START]
     years_with_cases = (train_part > 0).groupby(train_part.index.year).any().sum()
-    provinces = [p for p in cases.columns if years_with_cases[p] >= 5 and p in rain.columns]
+    return [p for p in cases.columns if years_with_cases[p] >= 5 and p in rain.columns]
+
+
+# Corre los modelos para h = 1..6 y devuelve una fila por (h, variables, modelo).
+def run_experiment(cases, rain, enso):
+    provinces = select_provinces(cases, rain)
     print("provincias:", len(provinces))
 
     rows = []

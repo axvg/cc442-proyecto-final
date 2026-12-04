@@ -112,12 +112,10 @@ def scores(y, prob):
     }
 
 
-def main():
-    cases = load_cases()
-    rain = load_rain()
-    enso = load_enso()
-
-    years_with_cases = (cases[cases.index < TEST_START] > 0).groupby(cases.index[cases.index < TEST_START].year).any().sum()
+# Corre los modelos para h = 1..6 y devuelve una fila por (h, variables, modelo).
+def run_experiment(cases, rain, enso):
+    train_part = cases[cases.index < TEST_START]
+    years_with_cases = (train_part > 0).groupby(train_part.index.year).any().sum()
     provinces = [p for p in cases.columns if years_with_cases[p] >= 5 and p in rain.columns]
     print("provincias:", len(provinces))
 
@@ -153,20 +151,22 @@ def main():
                 models["sk_tree"] = DecisionTreeClassifier(criterion="entropy", max_depth=5, min_samples_leaf=20, random_state=SEED)
 
             for model_name, model in models.items():
-                if model_name.startswith("sk_"):
-                    if model_name == "sk_logistic":
-                        mean, std = X_train.mean(axis=0), X_train.std(axis=0) + 1e-9
-                        model.fit((X_train - mean) / std, y_train)
-                        prob = model.predict_proba((X_test - mean) / std)[:, 1]
-                    else:
-                        model.fit(X_train, y_train)
-                        prob = model.predict_proba(X_test)[:, 1]
+                if model_name == "sk_logistic":
+                    mean, std = X_train.mean(axis=0), X_train.std(axis=0) + 1e-9
+                    model.fit((X_train - mean) / std, y_train)
+                    prob = model.predict_proba((X_test - mean) / std)[:, 1]
+                elif model_name.startswith("sk_"):
+                    model.fit(X_train, y_train)
+                    prob = model.predict_proba(X_test)[:, 1]
                 else:
                     model.fit(X_train, y_train)
                     prob = model.predict_proba(X_test)
                 rows.append({"h": h, "features": name, "model": model_name, **scores(y_test, prob)})
+    return pd.DataFrame(rows)
 
-    results = pd.DataFrame(rows)
+
+def main():
+    results = run_experiment(load_cases(), load_rain(), load_enso())
     results.to_csv(os.path.join(DATA, "exp04_resultados.csv"), index=False)
     pd.set_option("display.width", 200)
     print(results.pivot_table(index=["model", "features"], columns="h", values="AP").round(3).to_string())
